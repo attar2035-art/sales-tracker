@@ -8,27 +8,46 @@ const arDigits = '٠١٢٣٤٥٦٧٨٩';
 const toLatin = (s) => String(s ?? '').replace(/[٠-٩]/g, d => String(arDigits.indexOf(d)));
 const norm = (s) => toLatin(s).replace(/\s+/g, ' ').trim();
 
-// Convert a cell (Excel Date, serial, or text) to YYYY-MM-DD. Assumes DD/MM/YYYY for text.
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// Some source exports write the visit date with DAY and MONTH TRANSPOSED (e.g. 3 Dec
+// saved as 12 Mar). This only corrupts dates whose day AND month are both <= 12, so the
+// reading stays ambiguous and lands silently on a wrong month. Resolve the ambiguity by
+// picking the reading closest to the upload day and not in the future — a daily visits
+// report is always for a very recent date, so the transposed (months-away) reading loses.
+// Dates with day > 12, or already ISO (Y-M-D), are unambiguous and never transposed.
+const resolveDM = (y, mo, d) => {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const cands = [[y, mo, d]];
+  if (d <= 12 && mo <= 12 && mo !== d) cands.push([y, d, mo]); // the transposed reading
+  let best = cands[0], bestScore = Infinity;
+  for (const [yy, mm, dd] of cands) {
+    const dt = new Date(yy, mm - 1, dd);
+    if (isNaN(dt)) continue;
+    const daysAhead = (dt - today) / 86400000;
+    const score = daysAhead > 2 ? 1e6 + daysAhead : Math.abs(daysAhead); // reject future, else nearest
+    if (score < bestScore) { bestScore = score; best = [yy, mm, dd]; }
+  }
+  return `${best[0]}-${pad2(best[1])}-${pad2(best[2])}`;
+};
+
+// Convert a cell (Excel Date, serial, or text) to YYYY-MM-DD.
+// SheetJS (cellDates:true) builds the Excel calendar day at LOCAL midnight, so we read
+// LOCAL components (reading UTC shifted UTC+ uploaders back a day). Ambiguous day/month
+// orderings are then disambiguated by resolveDM.
 const toISO = (v) => {
   if (v == null || v === '') return '';
-  if (v instanceof Date && !isNaN(v)) {
-    // SheetJS (cellDates:true) builds the Excel calendar day at LOCAL midnight,
-    // so read LOCAL components to keep the stored day equal to the file's date.
-    // (Reading UTC here shifted uploaders in UTC+ zones — e.g. Riyadh/Cairo —
-    // back by a day, which collided dates and dropped whole days on import.)
-    const y = v.getFullYear(), m = String(v.getMonth() + 1).padStart(2, '0'), d = String(v.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
+  if (v instanceof Date && !isNaN(v)) return resolveDM(v.getFullYear(), v.getMonth() + 1, v.getDate());
   const s = toLatin(String(v)).trim();
-  let m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/); // DD/MM/YYYY [time]
-  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-  m = s.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})/); // YYYY-MM-DD [time]
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  let m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/); // D/M/Y (ambiguous ordering)
+  if (m) return resolveDM(Number(m[3]), Number(m[2]), Number(m[1]));
+  m = s.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})/); // ISO Y-M-D (unambiguous)
+  if (m) return `${m[1]}-${pad2(Number(m[2]))}-${pad2(Number(m[3]))}`;
   // A bare number (e.g. a visit id like 36194) is NOT a date — require a real
   // date separator before falling back to Date parsing.
   if (!/[-/.]/.test(s)) return '';
   const d = new Date(s);
-  if (!isNaN(d)) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  if (!isNaN(d)) return resolveDM(d.getFullYear(), d.getMonth() + 1, d.getDate());
   return '';
 };
 
