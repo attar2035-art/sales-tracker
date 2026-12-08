@@ -26,12 +26,14 @@ import RoutePlan from './pages/RoutePlan';
 import RouteExecution from './pages/RouteExecution';
 import RoutePlanFollowup from './pages/RoutePlanFollowup';
 import CashInvoices from './pages/CashInvoices';
+import Assistant from './pages/Assistant';
 import FloatingVisitButton from './components/FloatingVisitButton';
 import InstallPrompt from './components/InstallPrompt';
 import { logAuditEvent } from './lib/audit';
 
 const NAV_ADMIN = [
   { key: 'dashboard', label: 'لوحة المتابعة', icon: '📊' },
+  { key: 'assistant', label: 'مساعد الإدارة', icon: '🤖' },
   { key: 'daily', label: 'الإدخال اليومي', icon: '📝' },
   { key: 'targets', label: 'الأهداف الشهرية', icon: '🎯' },
   { key: 'repdetails', label: 'تفاصيل المندوب', icon: '👤' },
@@ -92,6 +94,7 @@ const NAV_REP = [
 // Managers: company-wide, read-only.
 const NAV_MANAGER = [
   { key: 'dashboard', label: 'لوحة المتابعة', icon: '📊' },
+  { key: 'assistant', label: 'مساعد الإدارة', icon: '🤖' },
   { key: 'supervisors', label: 'متابعة المشرفين', icon: '👔' },
   { key: 'debt', label: 'تحليل المتأخرات', icon: '🏦' },
   { key: 'arrears', label: 'متأخرات العملاء', icon: '💰' },
@@ -255,6 +258,7 @@ export default function App() {
     if (user.role === 'manager') {
       // Company-wide, read-only.
       if (page === 'password') return <ChangePassword />;
+      if (page === 'assistant') return <Assistant />;
       if (page === 'supervisors') return <SupervisorFollowup />;
       if (page === 'debt') return <DebtAging />;
       if (page === 'arrears') return <CustomerArrears />;
@@ -281,6 +285,7 @@ export default function App() {
     if (user.role === 'admin') {
       switch (page) {
         case 'dashboard': return <Dashboard />;
+        case 'assistant': return <Assistant />;
         case 'daily': return <DailyEntry user={user} />;
         case 'targets': return <Targets />;
         case 'repdetails': return <RepDetails />;
