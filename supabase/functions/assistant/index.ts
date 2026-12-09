@@ -89,8 +89,11 @@ serve(async (req) => {
   // --- Authenticate + authorize (admin/manager only) ---
   const authz = req.headers.get('Authorization') || '';
   if (!authz.startsWith('Bearer ')) return json({ error: 'غير مصرّح' }, 401);
+  const token = authz.slice('Bearer '.length).trim();
   const authed = createClient(SUPABASE_URL, ANON, { global: { headers: { Authorization: authz } } });
-  const { data: { user } } = await authed.auth.getUser();
+  // Pass the JWT explicitly: on the server there is no persisted session, so a
+  // bare getUser() would not see the request token and would 401 valid users.
+  const { data: { user } } = await authed.auth.getUser(token);
   if (!user) return json({ error: 'الجلسة منتهية، سجّل الدخول من جديد.' }, 401);
   const svc = createClient(SUPABASE_URL, SERVICE);
   const { data: roleRow } = await svc.from('user_roles').select('role').eq('user_id', user.id).single();
