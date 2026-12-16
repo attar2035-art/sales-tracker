@@ -37,6 +37,22 @@ const TOOLS = [
     },
   },
   {
+    name: 'get_sales_day',
+    description: 'مبيعات (وتحصيل ومرتجعات) يوم واحد مع تفصيل لكل مندوب/منطقة والإجمالي. لو مابعتش تاريخ بيرجّع مبيعات أمس بتوقيت الرياض.',
+    input_schema: {
+      type: 'object',
+      properties: { date: { type: 'string', description: 'تاريخ بصيغة YYYY-MM-DD (اختياري، الافتراضي أمس)' } },
+    },
+  },
+  {
+    name: 'get_sales_week',
+    description: 'مبيعات (وتحصيل) آخر أسبوع يوم بيوم: صف لكل يوم بالتاريخ واليوم والإجمالي وعدد المناديب، مع إجمالي الأسبوع. الافتراضي آخر ٧ أيام منتهية بأمس.',
+    input_schema: {
+      type: 'object',
+      properties: { days: { type: 'integer', description: 'عدد الأيام (اختياري، الافتراضي 7)' } },
+    },
+  },
+  {
     name: 'get_region_debts',
     description: 'مديونيات كل المناطق: الإجمالي وأعمار الديون (١-٤٥/٦٠/٩٠/١٢٠/١٥٠+) والمتأخر فوق ٩٠ يوم وعدد العملاء المدينين، مع الإجمالي العام.',
     input_schema: { type: 'object', properties: {} },
@@ -71,6 +87,8 @@ const TOOLS = [
 const RPC_FOR: Record<string, (a: any) => [string, Record<string, unknown>]> = {
   get_daily_entries: (a) => ['report_daily_entries', { p_date: a.date ?? null }],
   get_targets: (a) => ['report_targets', { p_year: a.year ?? null, p_month: a.month ?? null }],
+  get_sales_day: (a) => ['report_sales_day', { p_date: a.date ?? null }],
+  get_sales_week: (a) => ['report_sales_week', { p_days: a.days ?? 7 }],
   get_region_debts: () => ['report_region_debts', {}],
   get_customer_debts: (a) => ['report_customer_debts', { p_region: a.region, p_min: a.min_amount ?? 0, p_aging: a.aging ?? null }],
   get_pareto: (a) => ['report_pareto', { p_region: a.region, p_min: a.min_amount ?? 500 }],
@@ -125,7 +143,7 @@ serve(async (req) => {
 - اختر الأداة المناسبة ومرّر الباراميترات الصح (أسماء المناطق بالضبط).
 - جاوب بالعربي، مختصر ومرتّب: استخدم جداول صغيرة أو نقاط، وأبرز أهم رقم أو خطر.
 - المبالغ بالريال. «المتأخر فوق ٩٠ يوم» = ٩٠+١٢٠+١٥٠.
-- لو السؤال عام (زي «إزيك») رحّب واقترح باختصار إيه اللي تقدر تطلّعه (إدخالات، أهداف، مديونيات، باريتو).${regionList}`;
+- لو السؤال عام (زي «إزيك») رحّب واقترح باختصار إيه اللي تقدر تطلّعه (مبيعات أمس، مبيعات الأسبوع، إدخالات، أهداف، مديونيات، باريتو).${regionList}`;
 
   // deno-lint-ignore no-explicit-any
   const messages: any[] = clean.map((m) => ({ role: m.role, content: m.content }));
