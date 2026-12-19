@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   getOrCreateTodayRoute, getCurrentPosition, startVisit,
-  uploadVisitPhoto, attachPhotosToVisit, attachFileToVisit,
+  uploadVisitPhoto, attachFileToVisit,
   listRepsForSupervisor, sendVisitReport,
   createReport, attachReportMedia, REPORT_TYPES,
   listRegionsForSupervisor, listRoutePlanCustomers, WEEKDAYS,
@@ -16,27 +16,11 @@ const EMPTY_VISIT = {
   repName: '', notes: '', customerRating: '',
 };
 
-// Draft persistence: on some devices opening the camera reloads the app and
-// wipes the form + photos before saving. We keep an auto-draft (text + photos as
-// data URLs) so the visit survives that reload and can still be saved.
+// Keep the visit text draft across reloads.
 const DRAFT_KEY = 'hawafel_visit_draft';
 const DRAFT_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
-
-const readAsDataUrl = (file) => new Promise((resolve) => {
-  const r = new FileReader();
-  r.onload = () => resolve(r.result);
-  r.onerror = () => resolve(null);
-  r.readAsDataURL(file);
-});
-
-const dataUrlToFile = async (item) => {
-  if (item instanceof File) return item;
-  try {
-    const res = await fetch(item.dataUrl);
-    const blob = await res.blob();
-    return new File([blob], item.name || `photo-${Date.now()}.jpg`, { type: item.type || blob.type || 'image/jpeg' });
-  } catch { return null; }
-};
+const isVisitImage = file => /^image\//i.test(file.type) ||
+  /\.(jpe?g|jfif|png|apng|gif|webp|bmp|svgz?|heic|heif|avif|tiff?|ico|dng|jxl)$/i.test(file.name.trim());
 
 export default function FloatingVisitButton({ user, onVisitLogged }) {
   const [open, setOpen] = useState(false);
@@ -47,7 +31,6 @@ export default function FloatingVisitButton({ user, onVisitLogged }) {
   // Visit form
   const [form, setForm] = useState(EMPTY_VISIT);
   const [reps, setReps] = useState([]);
-  const [photos, setPhotos] = useState([]);
   const [attachment, setAttachment] = useState(null);
 
   // Route plan (region + weekday -> planned customers)
@@ -73,8 +56,7 @@ export default function FloatingVisitButton({ user, onVisitLogged }) {
     });
   }, [open, mode, user]);
 
-  // Restore an auto-saved draft when the visit sheet opens (e.g. after the app
-  // reloaded during camera capture) so the visit + photos aren't lost.
+  // Restore only form fields from older drafts.
   useEffect(() => {
     if (!open || mode !== 'visit') return;
     try {
@@ -85,23 +67,20 @@ export default function FloatingVisitButton({ user, onVisitLogged }) {
       if (d.form) setForm(f => ({ ...f, ...d.form }));
       if (d.regionId) setRegionId(d.regionId);
       if (d.day) setDay(d.day);
-      if (Array.isArray(d.photos) && d.photos.length) setPhotos(d.photos);
     } catch { /* ignore corrupt draft */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode]);
 
-  // Auto-save the in-progress visit (text + photos as data URLs) so it survives
-  // an app reload triggered by opening the camera.
+  // Persist visit fields without media.
   useEffect(() => {
     if (!open || mode !== 'visit') return;
-    const hasContent = (form.customerName && form.customerName.trim()) || photos.length > 0;
+    const hasContent = (form.customerName && form.customerName.trim());
     try {
       if (!hasContent) { localStorage.removeItem(DRAFT_KEY); return; }
-      const draft = { ts: Date.now(), form, regionId, day, photos };
-      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
-      catch { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, photos: [] })); } catch { /* quota */ } }
+      const draft = { ts: Date.now(), form, regionId, day };
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     } catch { /* storage unavailable */ }
-  }, [open, mode, form, regionId, day, photos]);
+  }, [open, mode, form, regionId, day]);
 
   // Auto-fill the rep from the chosen region so it isn't re-entered: a single
   // rep in that region is selected outright; a rep left over from another region
@@ -139,20 +118,17 @@ export default function FloatingVisitButton({ user, onVisitLogged }) {
 
   const reset = () => {
     setMode('choose'); setMsg(null); setSaving(false);
-    setForm(EMPTY_VISIT); setPhotos([]); setAttachment(null);
+    setForm(EMPTY_VISIT); setAttachment(null);
     setRegionId(''); setDay(TODAY_WEEKDAY); setRouteCustomers([]);
     setReportType(REPORT_TYPES[0]); setReportContent(''); setReportPhotos([]); setReportFiles([]);
   };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } };
   const closeModal = () => { clearDraft(); setOpen(false); reset(); };
 
-  // Upload a list of items (File objects or persisted {name,type,dataUrl})
-  // to storage, returning the stored paths.
+  // Report media and non-image visit attachments are File objects.
   const uploadAll = async (items) => {
     const paths = [];
-    for (const item of items) {
-      const file = await dataUrlToFile(item);
-      if (!file) continue;
+    for (const file of items) {
       const { path, error } = await uploadVisitPhoto(user.id, file);
       if (!error && path) paths.push(path);
     }
@@ -184,11 +160,7 @@ export default function FloatingVisitButton({ user, onVisitLogged }) {
       });
       if (visitError || !visit) throw new Error(visitError?.message || 'تعذّر تسجيل الزيارة');
 
-      if (photos.length > 0) {
-        const uploaded = await uploadAll(photos);
-        if (uploaded.length > 0) await attachPhotosToVisit(visit.id, uploaded);
-      }
-      if (attachment) {
+      if (attachment && !isVisitImage(attachment)) {
         const [path] = await uploadAll([attachment]);
         if (path) await attachFileToVisit(visit.id, path);
       }
@@ -383,28 +355,19 @@ export default function FloatingVisitButton({ user, onVisitLogged }) {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label className="form-label">📷 صور (كاميرا أو معرض — تقدر تضيف أكتر من صورة)</label>
-                  <input type="file" accept="image/*" multiple className="form-input"
-                    onChange={async e => {
-                      const files = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      const metas = await Promise.all(files.map(async f => ({ name: f.name, type: f.type, dataUrl: await readAsDataUrl(f) })));
-                      setPhotos(prev => [...prev, ...metas.filter(m => m.dataUrl)]);
-                    }} />
-                  {photos.length > 0 && (
-                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                      {photos.length} صورة مضافة
-                      <button type="button" onClick={() => setPhotos([])}
-                        style={{ marginInlineStart: '0.5rem', background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.78rem' }}>
-                        مسح الكل
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label className="form-label">📎 ملف مرفق (اختياري)</label>
+                  <label className="form-label">📎 ملف مرفق (اختياري، بدون صور)</label>
                   <input type="file" className="form-input"
-                    onChange={e => setAttachment((e.target.files || [])[0] || null)} />
+                    onChange={e => {
+                      const file = e.target.files?.[0] || null;
+                      if (file && isVisitImage(file)) {
+                        e.target.value = '';
+                        setAttachment(null);
+                        setMsg({ text: 'رفع الصور غير متاح في الزيارات', type: 'error' });
+                        return;
+                      }
+                      setMsg(null);
+                      setAttachment(file);
+                    }} />
                   {attachment && <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.25rem' }}>{attachment.name}</div>}
                 </div>
                 <div className="form-group">
