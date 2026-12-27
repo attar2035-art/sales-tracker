@@ -495,50 +495,10 @@ export default function DailyEntry({ user }) {
             </div>
           </div>
 
-          {/* أعمار الديون (المتأخرات التفصيلية) */}
-          <div className="card">
-            <div className="card-title">🧾 أعمار الديون (المتأخرات التفصيلية)</div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '-0.25rem', marginBottom: '0.75rem' }}>
-              أدخل إجمالي دين المندوب وتوزيعه على الفترات. النسبة تحت كل خانة تُحسب من إجمالي الدين تلقائيًا.
-            </p>
-            <div className="form-grid">
-              {DEBT_FIELDS.map(f => {
-                const debtTotal = sumExpr(form.debt_total);
-                const val = sumExpr(form[f.key]);
-                const pctOfTotal = f.key !== 'debt_total' && debtTotal > 0 ? Math.round((val / debtTotal) * 100) : null;
-                const isSum = String(form[f.key] || '').includes('+');
-                return (
-                  <div className="form-group" key={f.key}>
-                    <label className="form-label">{f.label}</label>
-                    <input className={errCls(f.key)} type="text" inputMode="numeric"
-                      enterKeyHint="next" data-field={f.key} disabled={isLocked(f.key)}
-                      value={form[f.key]}
-                      onChange={e => changeField(f.key, e.target.value.replace(/[^0-9+ ]/g, ''))}
-                      placeholder="المبلغ (أو 5000+3000 لدمج منطقتين)" />
-                    {isSum && (
-                      <div style={{ fontSize: '0.72rem', color: '#10b981', marginTop: '0.25rem', fontWeight: 700 }}>
-                        = {val.toLocaleString('en')}
-                      </div>
-                    )}
-                    {pctOfTotal !== null && (
-                      <div style={{ fontSize: '0.72rem', color: '#3b82f6', marginTop: '0.25rem' }}>
-                        {pctOfTotal}% من إجمالي الدين
-                      </div>
-                    )}
-                    {lockNote(f.key)}
-                    {errors[f.key] && <div className="form-error">{errors[f.key]}</div>}
-                  </div>
-                );
-              })}
-            </div>
-            {/* Computed: due-to-collect = from 61 days up (excludes 45-60). */}
-            <div style={{ marginTop: '0.75rem', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-              <span style={{ color: '#9a3412', fontWeight: 700 }}>💰 المبلغ المستحق تحصيله (من 61 يوم فأكثر)</span>
-              <strong style={{ color: '#c2410c', fontSize: '1.15rem' }}>
-                {(sumExpr(form.debt_over_60) + sumExpr(form.debt_over_90) + sumExpr(form.debt_over_120) + sumExpr(form.debt_over_150)).toLocaleString('en')}
-              </strong>
-            </div>
-          </div>
+          {/* قسم «أعمار الديون» اتشال من الإدخال اليومي: مصدر الديون الرسمي بقى
+              شاشة «تحديث ديون العملاء» (جدول customers)، فالإدخال اليدوي هنا بقى
+              مكرّر ومالوش أي مستهلك في التقارير. الأعمدة لسه موجودة في قاعدة
+              البيانات للأرشيف، بس الخانات مش بتتعرض. */}
 
           <div className="card">
             <div className="card-title">📝 ملاحظات</div>
